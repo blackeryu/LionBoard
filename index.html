@@ -1,0 +1,529 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>任務看板 / 8-bit Board</title>
+
+  <!-- 8-bit font (optional, works on GitHub Pages) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+
+<body>
+  <div class="wrap">
+    <div class="frame">
+      <header>
+        <div class="title">
+          <div class="badge"><span class="dot"></span> 8-BIT TASK BOARD</div>
+          <div>
+            <h1>任務看板</h1>
+            <p class="subtitle">用最輕量的方式，讓需求先被看見、先有人回應。點任務卡 → 看詳情 → 接榜。</p>
+          </div>
+        </div>
+
+        <div class="controls">
+          <input id="q" class="input" placeholder="搜尋：關鍵字 / 部門 / 類型…" />
+          <select id="status" class="select">
+            <option value="all">狀態：全部</option>
+            <option value="OPEN">狀態：OPEN</option>
+            <option value="IN_PROGRESS">狀態：IN PROGRESS</option>
+            <option value="DONE">狀態：DONE</option>
+          </select>
+          <button id="reload" class="btn">RELOAD</button>
+          <a class="btn primary" href="./new.html" style="text-decoration:none;display:inline-block;">NEW TASK</a>
+        </div>
+      </header>
+
+      <div class="stats" id="stats">Loading…</div>
+
+      <div class="grid" id="grid"></div>
+
+      <div class="footer">
+        <div>TIP: <span class="kbd">/</span> 聚焦搜尋、<span class="kbd">ESC</span> 關閉視窗</div>
+        <div id="sourceInfo">DATA: tasks.json (repo root)</div>
+      </div>
+    </div>
+
+    <div class="section-grid">
+      <div class="frame">
+        <div class="section-header">
+          <div>
+            <h2 class="section-title">接案排行榜</h2>
+            <p class="section-subtitle">已移到獨立頁面，可持續擴充。</p>
+          </div>
+          <a class="btn" href="./leaderboard.html" style="text-decoration:none;display:inline-block;">OPEN</a>
+        </div>
+        <div class="list">
+          <div class="list-item">
+            <div class="list-title">排行榜已獨立</div>
+            <div class="muted">點 OPEN 前往排行頁。</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="frame">
+        <div class="section-header">
+          <div>
+            <h2 class="section-title">最新動態</h2>
+            <p class="section-subtitle">任務進度、接榜、完成等訊息。</p>
+          </div>
+          <span class="pill">REALTIME*</span>
+        </div>
+        <div class="list" id="activity"></div>
+      </div>
+    </div>
+
+    <div class="frame" style="margin-top:12px;">
+      <div class="section-header">
+        <div>
+          <h2 class="section-title">公告與里程碑</h2>
+          <p class="section-subtitle">MVP 狀態與下階段規劃。</p>
+        </div>
+        <span class="pill">ROADMAP</span>
+      </div>
+      <div class="list" id="announcements"></div>
+    </div>
+  </div>
+
+  <!-- Modal -->
+  <div class="modal-backdrop" id="backdrop" role="dialog" aria-modal="true">
+    <div class="modal">
+      <div class="row" style="margin-bottom:8px;">
+        <h2 id="mTitle">TASK</h2>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;">
+          <button class="btn" id="mClose">CLOSE</button>
+          <button class="btn primary" id="mClaim">CLAIM</button>
+        </div>
+      </div>
+
+      <div class="cols">
+        <div class="box">
+          <h3>DETAILS</h3>
+          <div class="mono" id="mDetails"></div>
+          <div class="hint" id="mHint"></div>
+        </div>
+
+        <div class="box">
+          <h3>METADATA</h3>
+          <div class="mono" id="mMeta"></div>
+          <div class="hint">CLAIM 目前只做前端示意；之後接 n8n webhook 就能真的接榜。</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    // ====== Config ======
+    const TASKS_URL = './tasks.json'; // put tasks.json in the same folder as index.html
+    const N8N_CLAIM_WEBHOOK = ''; // TODO: paste your n8n webhook URL here later
+
+    const MVP = {
+      activity: [
+        { id: "A-2401", text: "TASK-0002 已被 IT-小胖 CLAIM", time: "2026-02-04 10:02" },
+        { id: "A-2402", text: "TASK-0003 狀態更新為 DONE", time: "2026-02-02 17:40" },
+        { id: "A-2403", text: "TASK-0001 建立完成（公關）", time: "2026-02-04 09:30" }
+      ],
+      announcements: [
+        {
+          id: "R-001",
+          title: "MVP 第一階段上線",
+          desc: "提供任務看板、接榜流程（demo）、篩選與搜尋。",
+          tags: ["MVP", "READONLY"]
+        },
+        {
+          id: "R-002",
+          title: "下一階段：n8n webhook",
+          desc: "接上 webhook 後可真實寫入接榜與動態紀錄。",
+          tags: ["NEXT", "n8n"]
+        }
+      ]
+    };
+
+    // ====== Mock data fallback ======
+    const MOCK = [
+      {
+        id: "TASK-0001",
+        title: "n8n：自動寄送每日行程提醒（Demo）",
+        description: "先做一段 POC，看看可否用 Google Sheet + n8n 每天 9:00 寄提醒。",
+        requesterDept: "公關",
+        type: "AUTOMATION",
+        status: "OPEN",
+        slots: 2,
+        claimed: 0,
+        createdAt: "2026-02-04T09:30:00+08:00",
+        tags: ["n8n","email","POC"],
+        link: ""
+      },
+      {
+        id: "TASK-0002",
+        title: "教學：表單資料怎麼進 BI（30 分鐘）",
+        description: "想了解從 Google Form / Sheets 進報表的基本路徑與注意事項。",
+        requesterDept: "客服中心",
+        type: "TEACHING",
+        status: "IN_PROGRESS",
+        slots: 1,
+        claimed: 1,
+        assignees: ["IT-小胖"],
+        createdAt: "2026-02-03T15:10:00+08:00",
+        tags: ["teaching","BI"],
+        link: ""
+      },
+      {
+        id: "TASK-0003",
+        title: "流程討論：退費核對步驟能不能少 2 次手動對帳？",
+        description: "請 IT 幫忙一起看流程，找 1.5 倍速解法；不一定要做系統。",
+        requesterDept: "財務",
+        type: "DISCUSSION",
+        status: "DONE",
+        slots: 3,
+        claimed: 1,
+        assignees: ["IT-你"],
+        createdAt: "2026-02-01T11:00:00+08:00",
+        doneAt: "2026-02-02T17:40:00+08:00",
+        tags: ["process","quickwin"],
+        link: ""
+      }
+    ];
+
+    // ====== State ======
+    let tasks = [];
+    let filtered = [];
+    let selected = null;
+
+    // ====== Utilities ======
+    const $ = (id) => document.getElementById(id);
+
+    function fmtDate(iso){
+      if(!iso) return "-";
+      try{
+        const d = new Date(iso);
+        const y = d.getFullYear();
+        const m = String(d.getMonth()+1).padStart(2,'0');
+        const da = String(d.getDate()).padStart(2,'0');
+        const hh = String(d.getHours()).padStart(2,'0');
+        const mm = String(d.getMinutes()).padStart(2,'0');
+        return `${y}-${m}-${da} ${hh}:${mm}`;
+      }catch{ return iso; }
+    }
+
+    function statusLabel(s){
+      if(s === "OPEN") return "OPEN";
+      if(s === "IN_PROGRESS") return "IN PROGRESS";
+      if(s === "DONE") return "DONE";
+      return s || "UNKNOWN";
+    }
+
+    function quotaClass(t){
+      const left = Math.max(0, (t.slots ?? 0) - (t.claimed ?? 0));
+      if(left <= 0) return "full";
+      if(left === 1) return "low";
+      return "";
+    }
+
+    function toast(msg){
+      const el = $("toast");
+      el.textContent = msg;
+      el.style.display = "block";
+      clearTimeout(toast._t);
+      toast._t = setTimeout(() => el.style.display = "none", 2200);
+    }
+
+    // ====== Load tasks ======
+    async function load(){
+      $("grid").innerHTML = "";
+      $("stats").textContent = "Loading…";
+      try{
+        const res = await fetch(TASKS_URL, { cache: "no-store" });
+        if(!res.ok) throw new Error("tasks.json not found");
+        const data = await res.json();
+        tasks = Array.isArray(data) ? data : (data.tasks || []);
+        $("sourceInfo").textContent = "DATA: tasks.json (repo root)";
+      }catch(err){
+        tasks = MOCK;
+        $("sourceInfo").textContent = "DATA: MOCK (tasks.json not found yet)";
+      }
+      applyFilters();
+    }
+
+    // ====== Filters ======
+    function applyFilters(){
+      const q = ($("q").value || "").trim().toLowerCase();
+      const s = $("status").value;
+
+      filtered = tasks.filter(t => {
+        const okStatus = (s === "all") ? true : (t.status === s);
+        if(!okStatus) return false;
+
+        if(!q) return true;
+
+        const hay = [
+          t.id, t.title, t.description, t.requesterDept, t.type,
+          ...(t.tags || []),
+          ...(t.assignees || [])
+        ].filter(Boolean).join(" ").toLowerCase();
+
+        return hay.includes(q);
+      });
+
+      renderStats();
+      renderGrid();
+    }
+
+    // ====== Render ======
+    function renderStats(){
+      const total = tasks.length;
+      const open = tasks.filter(t => t.status === "OPEN").length;
+      const prog = tasks.filter(t => t.status === "IN_PROGRESS").length;
+      const done = tasks.filter(t => t.status === "DONE").length;
+
+      const showing = filtered.length;
+
+      $("stats").innerHTML = `
+        <span class="pill">TOTAL: ${total}</span>
+        <span class="pill status open">OPEN: ${open}</span>
+        <span class="pill status progress">IN PROGRESS: ${prog}</span>
+        <span class="pill status done">DONE: ${done}</span>
+        <span class="pill">SHOWING: ${showing}</span>
+      `;
+    }
+
+    function renderGrid(){
+      const grid = $("grid");
+      grid.innerHTML = "";
+
+      if(filtered.length === 0){
+        const empty = document.createElement("div");
+        empty.className = "card";
+        empty.style.gridColumn = "span 12";
+        empty.innerHTML = `
+          <h3 class="task-title">沒有符合的任務</h3>
+          <p class="task-desc">換個關鍵字，或把狀態改成「全部」。</p>
+          <div class="meta"><span class="pill">HINT</span> <span class="pill">TRY /</span> <span class="pill">TRY RELOAD</span></div>
+        `;
+        grid.appendChild(empty);
+        return;
+      }
+
+      for(const t of filtered){
+        const left = Math.max(0, (t.slots ?? 0) - (t.claimed ?? 0));
+        const card = document.createElement("div");
+        card.className = "card";
+        card.tabIndex = 0;
+        card.setAttribute("role", "button");
+        card.setAttribute("aria-label", `Open task ${t.id}`);
+        card.innerHTML = `
+          <div class="row">
+            <div style="min-width: 260px; flex: 1;">
+              <h3 class="task-title">${escapeHtml(t.title || t.id)}</h3>
+              <p class="task-desc">${escapeHtml(t.description || "")}</p>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;">
+              <span class="pill status ${t.status === "OPEN" ? "open" : (t.status === "IN_PROGRESS" ? "progress" : "done")}">${statusLabel(t.status)}</span>
+              <span class="pill quota ${quotaClass(t)}">SLOTS: ${left}/${t.slots ?? 0}</span>
+              <span class="pill">TYPE: ${escapeHtml(t.type || "-")}</span>
+            </div>
+          </div>
+
+          <div class="meta">
+            <span class="pill">ID: ${escapeHtml(t.id || "-")}</span>
+            <span class="pill">DEPT: ${escapeHtml(t.requesterDept || "-")}</span>
+            <span class="pill">CREATED: ${fmtDate(t.createdAt)}</span>
+            ${(t.assignees && t.assignees.length) ? `<span class="pill">ASSIGNEE: ${escapeHtml(t.assignees.join(", "))}</span>` : `<span class="pill">ASSIGNEE: -</span>`}
+            ${(t.tags && t.tags.length) ? `<span class="pill">TAGS: ${escapeHtml(t.tags.join(", "))}</span>` : ``}
+          </div>
+        `;
+
+        card.addEventListener("click", () => openModal(t));
+        card.addEventListener("keydown", (e) => {
+          if(e.key === "Enter" || e.key === " ") openModal(t);
+        });
+        grid.appendChild(card);
+      }
+    }
+
+    // ====== MVP Panels ======
+    function renderActivity(){
+      const el = $("activity");
+      el.innerHTML = "";
+
+      if(!MVP.activity.length){
+        el.innerHTML = `<div class="list-item"><div class="list-title">尚無動態</div><div class="muted">接榜或狀態更新後就會顯示。</div></div>`;
+        return;
+      }
+
+      for(const row of MVP.activity){
+        const item = document.createElement("div");
+        item.className = "list-item";
+        item.innerHTML = `
+          <div class="list-title">${escapeHtml(row.text)}</div>
+          <div class="list-meta">
+            <span class="pill">ID: ${escapeHtml(row.id)}</span>
+            <span class="pill">TIME: ${escapeHtml(row.time)}</span>
+          </div>
+        `;
+        el.appendChild(item);
+      }
+    }
+
+    function renderAnnouncements(){
+      const el = $("announcements");
+      el.innerHTML = "";
+
+      for(const row of MVP.announcements){
+        const item = document.createElement("div");
+        item.className = "list-item";
+        item.innerHTML = `
+          <div class="row">
+            <div>
+              <div class="list-title">${escapeHtml(row.title)}</div>
+              <div class="muted">${escapeHtml(row.desc)}</div>
+            </div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;justify-content:flex-end;">
+              <span class="pill">${escapeHtml(row.id)}</span>
+              ${(row.tags || []).map(t => `<span class="tag">${escapeHtml(t)}</span>`).join("")}
+            </div>
+          </div>
+        `;
+        el.appendChild(item);
+      }
+    }
+
+    function renderMvpPanels(){
+      renderActivity();
+      renderAnnouncements();
+    }
+
+    // ====== Modal ======
+    function openModal(t){
+      selected = t;
+      $("mTitle").textContent = `${t.id || "TASK"} :: ${t.title || ""}`.trim();
+      const left = Math.max(0, (t.slots ?? 0) - (t.claimed ?? 0));
+
+      $("mDetails").textContent = [
+        `DESCRIPTION:\n${t.description || "-"}`,
+        "",
+        `REQUEST:\n- DEPT: ${t.requesterDept || "-"}\n- TYPE: ${t.type || "-"}\n- TAGS: ${(t.tags || []).join(", ") || "-"}`,
+        "",
+        (t.link ? `LINK:\n${t.link}` : `LINK:\n-`)
+      ].join("\n");
+
+      $("mMeta").textContent = [
+        `STATUS: ${statusLabel(t.status)}`,
+        `SLOTS: ${left}/${t.slots ?? 0}`,
+        `CLAIMED: ${t.claimed ?? 0}`,
+        `ASSIGNEES: ${(t.assignees || []).join(", ") || "-"}`,
+        `CREATED: ${fmtDate(t.createdAt)}`,
+        t.doneAt ? `DONE: ${fmtDate(t.doneAt)}` : `DONE: -`
+      ].join("\n");
+
+      $("mHint").textContent =
+        (t.status !== "OPEN") ? "※ 這個任務目前不是 OPEN（示意仍可按 CLAIM，但實務上可以禁用）。" :
+        (left <= 0) ? "※ 名額已滿（實務上可以禁用 CLAIM）。" :
+        "※ 想接榜就按 CLAIM（之後接 n8n webhook 就會真的寫入）。";
+
+      // Button behavior
+      $("mClaim").disabled = false;
+      $("mClaim").textContent = "CLAIM";
+      $("mClaim").onclick = () => claimSelected();
+
+      $("backdrop").style.display = "flex";
+    }
+
+    function closeModal(){
+      $("backdrop").style.display = "none";
+      selected = null;
+    }
+
+    async function claimSelected(){
+      if(!selected) return;
+
+      // UI guard (you can tighten later)
+      const left = Math.max(0, (selected.slots ?? 0) - (selected.claimed ?? 0));
+      if(selected.status !== "OPEN"){
+        toast("NOT OPEN :: 這個任務不是 OPEN");
+        return;
+      }
+      if(left <= 0){
+        toast("SLOTS FULL :: 名額已滿");
+        return;
+      }
+
+      // If no webhook set, just simulate
+      if(!N8N_CLAIM_WEBHOOK){
+        toast("CLAIM (DEMO) :: 尚未連接 n8n webhook");
+        $("mClaim").textContent = "CLAIMED*";
+        return;
+      }
+
+      try{
+        $("mClaim").textContent = "SENDING...";
+        $("mClaim").disabled = true;
+
+        const payload = {
+          taskId: selected.id,
+          action: "CLAIM",
+          // You can later add user identity, like:
+          // claimer: "Blacker",
+          // timestamp: new Date().toISOString()
+        };
+
+        const res = await fetch(N8N_CLAIM_WEBHOOK, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+
+        if(!res.ok) throw new Error("webhook failed");
+
+        toast("CLAIM OK :: 已送出接榜請求");
+        closeModal();
+        // Reload to reflect updated data
+        await load();
+      }catch(e){
+        toast("CLAIM FAIL :: webhook error");
+        $("mClaim").textContent = "CLAIM";
+        $("mClaim").disabled = false;
+      }
+    }
+
+    // ====== Keyboard shortcuts ======
+    window.addEventListener("keydown", (e) => {
+      if(e.key === "/"){
+        e.preventDefault();
+        $("q").focus();
+      }
+      if(e.key === "Escape"){
+        closeModal();
+      }
+    });
+
+    // ====== Escape HTML ======
+    function escapeHtml(s){
+      return String(s)
+        .replaceAll("&","&amp;")
+        .replaceAll("<","&lt;")
+        .replaceAll(">","&gt;")
+        .replaceAll('"',"&quot;")
+        .replaceAll("'","&#039;");
+    }
+
+    // ====== Wire up ======
+    $("q").addEventListener("input", applyFilters);
+    $("status").addEventListener("change", applyFilters);
+    $("reload").addEventListener("click", load);
+    $("mClose").addEventListener("click", closeModal);
+    $("backdrop").addEventListener("click", (e) => {
+      if(e.target.id === "backdrop") closeModal();
+    });
+
+    // Boot
+    load();
+    renderMvpPanels();
+  </script>
+</body>
+</html>

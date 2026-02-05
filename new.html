@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>新增任務 / 8-bit Board</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="wrap">
+    <div class="frame">
+      <header>
+        <div class="title">
+          <div class="badge"><span class="dot"></span> 8-BIT NEW TASK</div>
+          <div>
+            <h1>新增任務（示意）</h1>
+            <p class="subtitle">目前只做前端示意，尚未接 n8n / DB。按送出只會顯示提示。</p>
+          </div>
+        </div>
+
+        <div class="controls">
+          <a class="btn" href="./index.html" style="text-decoration:none;display:inline-block;">BACK</a>
+        </div>
+      </header>
+
+      <div class="section-grid" style="grid-template-columns: 1fr;">
+        <div class="frame" style="margin:0;">
+          <div class="section-header">
+            <div>
+              <h2 class="section-title">任務基本資料</h2>
+              <p class="section-subtitle">欄位僅供示意，可依需求調整。</p>
+            </div>
+            <span class="pill">MVP</span>
+          </div>
+
+          <div class="list">
+            <div class="list-item">
+              <div class="list-title">標題</div>
+              <input id="title" class="input" placeholder="例如：n8n 自動寄送報表" />
+            </div>
+
+            <div class="list-item">
+              <div class="list-title">描述</div>
+              <textarea id="desc" class="input" rows="4" placeholder="請簡單描述需求與期待成果"></textarea>
+            </div>
+
+            <div class="list-item">
+              <div class="row">
+                <div style="min-width: 220px; flex:1;">
+                  <div class="list-title">部門</div>
+                  <input id="dept" class="input" placeholder="例如：客服中心" />
+                </div>
+                <div style="min-width: 220px; flex:1;">
+                  <div class="list-title">類型</div>
+                  <select id="type" class="select">
+                    <option value="AUTOMATION">AUTOMATION</option>
+                    <option value="TEACHING">TEACHING</option>
+                    <option value="DISCUSSION">DISCUSSION</option>
+                    <option value="DATA">DATA</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+
+            <div class="list-item">
+              <div class="row">
+                <div style="min-width: 220px; flex:1;">
+                  <div class="list-title">名額</div>
+                  <input id="slots" class="input" type="number" min="1" value="1" />
+                </div>
+                <div style="min-width: 220px; flex:1;">
+                  <div class="list-title">標籤（逗號分隔）</div>
+                  <input id="tags" class="input" placeholder="n8n, report, quick" />
+                </div>
+              </div>
+            </div>
+
+            <div class="list-item">
+              <div class="list-title">相關連結</div>
+              <input id="link" class="input" placeholder="https://" />
+            </div>
+          </div>
+
+          <div class="footer" style="margin-top:12px;">
+            <div>按送出只會顯示示意訊息</div>
+            <div style="display:flex;gap:10px;flex-wrap:wrap;">
+              <button id="preview" class="btn">PREVIEW JSON</button>
+              <button id="submit" class="btn primary">SUBMIT (DEMO)</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="frame" style="margin:0;">
+          <div class="section-header">
+            <div>
+              <h2 class="section-title">JSON 預覽</h2>
+              <p class="section-subtitle">未接後端，僅展示送出的 payload。</p>
+            </div>
+            <span class="pill">JSON</span>
+          </div>
+          <div class="box">
+            <div class="mono" id="jsonPreview">按 PREVIEW JSON 產生內容</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    const $ = (id) => document.getElementById(id);
+
+    function toast(msg){
+      const el = $("toast");
+      el.textContent = msg;
+      el.style.display = "block";
+      clearTimeout(toast._t);
+      toast._t = setTimeout(() => el.style.display = "none", 2200);
+    }
+
+    function buildPayload(){
+      const tags = ($("tags").value || "")
+        .split(",")
+        .map(t => t.trim())
+        .filter(Boolean);
+
+      return {
+        id: "TASK-NEW",
+        title: $("title").value || "-",
+        description: $("desc").value || "-",
+        requesterDept: $("dept").value || "-",
+        type: $("type").value,
+        status: "OPEN",
+        slots: Number($("slots").value || 1),
+        claimed: 0,
+        createdAt: new Date().toISOString(),
+        tags,
+        link: $("link").value || ""
+      };
+    }
+
+    $("preview").addEventListener("click", () => {
+      const payload = buildPayload();
+      $("jsonPreview").textContent = JSON.stringify(payload, null, 2);
+      toast("PREVIEW READY :: JSON 已更新");
+    });
+
+    $("submit").addEventListener("click", () => {
+      toast("SUBMIT (DEMO) :: 尚未接後端");
+    });
+  </script>
+</body>
+</html>

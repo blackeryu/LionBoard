@@ -1,0 +1,16 @@
+[
+  {
+    "id": "TASK-0004",
+    "title": "n8n：自動整理客服回饋關鍵字（POC）",
+    "description": "把每日回饋文字丟進 LLM 摘要+分類，先做一週試跑。",
+    "requesterDept": "客服中心",
+    "type": "AUTOMATION",
+    "status": "OPEN",
+    "slots": 2,
+    "claimed": 0,
+    "assignees": [],
+    "tags": ["n8n","LLM","POC"],
+    "createdAt": "2026-02-04T10:20:00+08:00",
+    "link": ""
+  }
+]

@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>接案排行榜 / 8-bit Board</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="wrap">
+    <div class="frame">
+      <header>
+        <div class="title">
+          <div class="badge"><span class="dot"></span> 8-BIT RANKING</div>
+          <div>
+            <h1>接案排行榜</h1>
+            <p class="subtitle">用 JSON mock 先顯示，後續可接 n8n / DB。</p>
+          </div>
+        </div>
+
+        <div class="controls">
+          <a class="btn" href="./index.html" style="text-decoration:none;display:inline-block;">BACK</a>
+        </div>
+      </header>
+
+      <div class="stats" id="stats">Loading…</div>
+      <div class="list" id="leaderboard"></div>
+
+      <div class="footer">
+        <div>TIP: 排行榜可改為週榜 / 月榜 / 季榜</div>
+        <div id="sourceInfo">DATA: MOCK (leaderboard)</div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const MVP = {
+      leaderboard: [
+        { rank: 1, name: "IT-小胖", score: 7, dept: "IT", badges: ["FAST", "QUALITY"] },
+        { rank: 2, name: "Design-阿葳", score: 5, dept: "設計", badges: ["UX"] },
+        { rank: 3, name: "Ops-阿強", score: 4, dept: "營運", badges: ["SLA"] },
+        { rank: 4, name: "Data-小米", score: 3, dept: "數據", badges: ["BI"] }
+      ]
+    };
+
+    const $ = (id) => document.getElementById(id);
+
+    function escapeHtml(s){
+      return String(s)
+        .replaceAll("&","&amp;")
+        .replaceAll("<","&lt;")
+        .replaceAll(">","&gt;")
+        .replaceAll('"',"&quot;")
+        .replaceAll("'","&#039;");
+    }
+
+    function renderLeaderboard(){
+      const el = $("leaderboard");
+      el.innerHTML = "";
+
+      if(!MVP.leaderboard.length){
+        el.innerHTML = `<div class="list-item"><div class="list-title">尚無資料</div><div class="muted">等第一批接榜完成後就會出現。</div></div>`;
+        return;
+      }
+
+      for(const row of MVP.leaderboard){
+        const item = document.createElement("div");
+        item.className = "list-item";
+        item.innerHTML = `
+          <div class="row">
+            <div style="display:flex;gap:10px;align-items:center;">
+              <span class="rank-badge">#${row.rank}</span>
+              <div>
+                <div class="list-title">${escapeHtml(row.name)}</div>
+                <div class="muted">DEPT: ${escapeHtml(row.dept || "-")}</div>
+              </div>
+            </div>
+            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+              <span class="pill">SCORE: ${row.score}</span>
+              ${(row.badges || []).map(b => `<span class="tag">${escapeHtml(b)}</span>`).join("")}
+            </div>
+          </div>
+        `;
+        el.appendChild(item);
+      }
+    }
+
+    function renderStats(){
+      const total = MVP.leaderboard.length;
+      const top = MVP.leaderboard[0];
+      $("stats").innerHTML = `
+        <span class="pill">TOTAL: ${total}</span>
+        <span class="pill status open">TOP: ${top ? escapeHtml(top.name) : "-"}</span>
+        <span class="pill">SCORE: ${top ? top.score : 0}</span>
+      `;
+    }
+
+    renderStats();
+    renderLeaderboard();
+  </script>
+</body>
+</html>
